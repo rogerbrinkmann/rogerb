@@ -1,8 +1,10 @@
+
 // Scene setup
 const scene = new THREE.Scene();
-        
+
 // Camera setup
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+
 
 // Renderer setup
 const renderer = new THREE.WebGLRenderer();
@@ -59,15 +61,23 @@ scene.add(directionalLight);
 // Position the camera
 camera.position.z = 5;
 
+// Controls
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
 // Animation loop
+const clock = new THREE.Clock();
 function animate() {
     requestAnimationFrame(animate);
+    const delta = clock.getDelta();
     
     // Rotate the cube
     cube1.rotation.x += 0.01;
     cube1.rotation.y += 0.01;
     cube2.rotation.x -= 0.01;
     cube2.rotation.y += 0.01;
+    
+    controls.update();
     
     // Render the scene
     renderer.render(scene, camera);
