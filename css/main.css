@@ -1,8 +1,28 @@
-body {
-    font-family: 'Courier New', Courier, monospace;
-    margin: 0;
+* {
+  box-sizing: border-box;
 }
 
-canvas {
-    display: block;
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 1.5rem;
+  color: #111;
+  background: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 12vw, 8rem);
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  text-align: center;
 }
