@@ -18,6 +18,7 @@ const requiredConfigFields = ["apiKey", "authDomain", "projectId", "appId"];
 export const firebaseConfigured = requiredConfigFields.every((field) =>
   Boolean(firebaseConfig[field]),
 );
+export const ownerUid = environment.VITE_SITE_OWNER_UID?.trim() || "";
 
 const app = firebaseConfigured ? initializeApp(firebaseConfig) : null;
 

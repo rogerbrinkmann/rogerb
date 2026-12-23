@@ -31,7 +31,8 @@ button {
   font: inherit;
 }
 
-button:focus-visible {
+button:focus-visible,
+input:focus-visible {
   outline: 3px solid rgba(187, 84, 48, 0.45);
   outline-offset: 3px;
 }
@@ -79,11 +80,164 @@ button:focus-visible {
   opacity: 0.62;
 }
 
-.auth-error {
+.auth-error,
+.data-error,
+.owner-setup,
+.form-status {
   max-width: 380px;
   margin: 20px 0 0;
-  color: #8c3d2c;
   font-size: 0.82rem;
   line-height: 1.55;
   text-align: center;
+}
+
+.auth-error,
+.data-error {
+  color: #8c3d2c;
+}
+
+.owner-setup {
+  color: #646d66;
+}
+
+.owner-setup code {
+  color: #344c40;
+  font-size: 0.77rem;
+}
+
+.links-list {
+  display: grid;
+  width: min(380px, 100%);
+  gap: 0;
+  margin: 34px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link-item {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid #dedcd4;
+  padding: 9px 2px;
+}
+
+.link-item:first-child {
+  border-top: 1px solid #dedcd4;
+}
+
+.website-link {
+  overflow: hidden;
+  color: #283b34;
+  font-size: 0.9rem;
+  font-weight: 580;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  text-overflow: ellipsis;
+}
+
+.website-link:hover {
+  color: #a64f30;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-actions,
+.form-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+}
+
+.text-button {
+  border: 0;
+  padding: 5px 2px;
+  color: #59635c;
+  background: transparent;
+  font-size: 0.74rem;
+  font-weight: 620;
+}
+
+.text-button:hover:not(:disabled) {
+  color: #a64f30;
+}
+
+.delete-button {
+  color: #915348;
+}
+
+.link-manager {
+  width: min(380px, 100%);
+  margin-top: 40px;
+  border-top: 1px solid #dedcd4;
+  padding-top: 22px;
+}
+
+.link-manager h2 {
+  margin: 0 0 17px;
+  color: #283b34;
+  font-size: 1rem;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+
+.link-form {
+  display: grid;
+  gap: 8px;
+}
+
+.link-form label {
+  margin-top: 5px;
+  color: #47534b;
+  font-size: 0.77rem;
+  font-weight: 620;
+}
+
+.link-form input {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid #d5d3ca;
+  border-radius: 6px;
+  padding: 0 11px;
+  color: #202b27;
+  background: #faf9f5;
+  font-size: 0.83rem;
+}
+
+.link-form input:focus {
+  border-color: #9c806b;
+  outline: 3px solid rgba(187, 84, 48, 0.16);
+}
+
+.link-form input::placeholder {
+  color: #989b93;
+}
+
+.form-button {
+  min-height: 39px;
+  margin-top: 8px;
+  font-size: 0.79rem;
+}
+
+.form-status {
+  color: #356144;
+}
+
+@media (max-width: 420px) {
+  .landing-page {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+
+  .link-item {
+    gap: 9px;
+  }
+
+  .link-actions,
+  .form-actions {
+    gap: 7px;
+  }
 }

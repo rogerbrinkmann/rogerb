@@ -1,12 +1,12 @@
 # rogerb.de
 
-A minimal React app built with Vite. The page shows only **rogerb.de** and a
-Google sign-in button (which becomes a sign-out button after authentication).
-No homepage content or Firestore-backed features have been added.
+A minimal React app built with Vite. Public visitors can see the web links
+stored in Cloud Firestore. The signed-in site owner can add, edit, and delete
+those links. No sample links are included.
 
-The app uses Firebase Authentication for Google sign-in. Firestore is prepared
-for future use, but its current rules deny every read and write until you
-specify what content should be stored and who should access it.
+Google sign-in uses Firebase Authentication. Firestore rules allow anyone to
+read link entries, but only the configured owner UID can change them. All
+other Firestore paths are denied.
 
 ## Run locally
 
@@ -17,8 +17,8 @@ npm install
 Copy-Item .env.example .env.local
 ```
 
-Set the Firebase web app values in `.env.local` as described below, then start
-the app:
+Fill in the Firebase web app values in `.env.local` and complete the owner UID
+setup below. Restart the Vite server after changing environment variables.
 
 ```powershell
 npm run dev
@@ -60,44 +60,24 @@ npm run build
    | `appId` | `VITE_FIREBASE_APP_ID` |
    | `measurementId` | `VITE_FIREBASE_MEASUREMENT_ID` |
 
-   Firebase web config is public client configuration, not a password. Never
-   put service-account keys, private OAuth client secrets, or other
-   credentials in this React app. Since you enabled Google Analytics, copy
-   the `measurementId` too. Analytics initializes only when that value is
-   present and the browser supports it.
+   Firebase web config and Measurement ID are public client settings, not
+   passwords. Never put service-account keys, private OAuth client secrets, or
+   other credentials in this React app. Analytics initializes only when the
+   Measurement ID is present and the browser supports it.
 
 ### 3. Enable Google sign-in
 
 1. In Firebase, open **Authentication** and choose **Get started** if needed.
 2. Under **Sign-in method** or **Sign-in providers**, enable **Google** and
    select a support email.
-3. Open **Authentication** > **Settings** > **Authorized domains**. Make sure
-   `localhost` and your eventual Hosting domain (`<project-id>.web.app`) are
-   listed. Add a custom domain here too if you use one.
-4. If Google Cloud asks you to configure **Google Auth Platform** branding or
-   audience, provide the app name and support email and follow its test-user
-   prompts. The app requests only the standard Google profile and email needed
-   for sign-in.
+3. Under **Authentication** > **Settings** > **Authorized domains**, ensure
+   `localhost`, `rogerb.de`, and your Firebase Hosting domain are listed.
 
 For the standard Firebase Google provider, Firebase manages the web OAuth
 client configuration. You do not need a service account, an OAuth client
 secret in the app, or additional Google API scopes.
 
-### 4. Set up Firestore (for future content)
-
-1. In Firebase, open **Firestore Database** and create a database using the
-   standard edition. Choose a location near your users; the database location
-   cannot be changed later.
-2. The current [firestore.rules](./firestore.rules) deny all reads and writes.
-   Keep them that way until the content and access rules have been specified.
-
-The app does not currently read or write Firestore documents.
-
-Firebase Analytics collects website usage data and sends it to Google. Check
-the privacy and consent requirements that apply to your visitors before
-deploying with Analytics enabled.
-
-### 5. Install and configure the Firebase CLI
+### 4. Install and configure the Firebase CLI
 
 ```powershell
 npm install --global firebase-tools
@@ -109,17 +89,46 @@ Select your Firebase project in `firebase use --add` and use `default` as the
 local alias. The repository already contains `firebase.json`, so you do not
 need to run `firebase init`.
 
-### 6. Deploy free Firebase Hosting
+### 5. Create Firestore and configure the owner
+
+1. In Firebase, open **Firestore Database** and create a database using the
+   standard edition. Choose a location near your users; the database location
+   cannot be changed later.
+2. In Firebase **Authentication** > **Users**, copy the UID for your Google
+   account.
+3. Add that same UID to `.env.local`:
+
+   ```text
+   VITE_SITE_OWNER_UID=your-firebase-auth-uid
+   ```
+
+4. In `firestore.rules`, replace `REPLACE_WITH_YOUR_GOOGLE_UID` with that UID.
+   The environment variable only controls whether the editor is shown; the
+   Firestore rule is the actual access-control boundary.
+5. Deploy the rules:
+
+   ```powershell
+   firebase deploy --only firestore:rules
+   ```
+
+The `links` collection stores documents with `title`, `url`, `createdAt`, and
+`updatedAt`. Visitors can read these public links. Only the matching Firebase
+Auth UID can add, edit, or delete them. No example data is seeded.
+
+### 6. Deploy the site
 
 ```powershell
 npm test
 npm run build
-firebase deploy
+firebase deploy --only hosting
 ```
 
-`firebase deploy` publishes the built `dist` folder and the deny-all Firestore
-rules. Your site will be available at `https://<project-id>.web.app`; confirm
-that hostname is in Firebase Authentication's authorized domains.
+The site will be available at `https://rogerb.de`. Firebase Hosting serves the
+build from `dist`; re-run the build and deploy command after each code change.
+
+Firebase Analytics collects website usage data and sends it to Google. Check
+the privacy and consent requirements that apply to your visitors before
+deploying with Analytics enabled.
 
 The project stays on the Spark plan as long as you do not upgrade it. Firebase
 Hosting currently includes up to 10 GB of stored content and 10 GB/month of CDN

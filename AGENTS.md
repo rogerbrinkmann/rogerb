@@ -2,24 +2,27 @@
 
 ## Project
 
-This is a minimal JavaScript React single-page app built with Vite. Its visible
-page should contain only the `rogerb.de` name and a Google sign-in button (or
-sign-out button after authentication).
+This is a minimal JavaScript React single-page app built with Vite. The page
+shows the `rogerb.de` name, Google sign-in, and user-managed public website
+links. The configured owner can manage those links after signing in.
 
 ## Required invariants
 
-- Do not add homepage copy, sections, links, images, content-management
-  controls, or other visible UI unless the user specifies what to add.
+- Do not add sample links or unrelated homepage copy, sections, images, or
+  controls unless the user specifies them.
+- Public visitors may read documents in `links`; only the configured owner UID
+  may create, update, or delete them.
+- Keep `VITE_SITE_OWNER_UID` aligned with the UID in `firestore.rules`. Client
+  checks only control the editor UI; Firestore rules enforce access.
+- Preserve the `links` schema (`title`, `url`, `createdAt`, `updatedAt`) and
+  validate HTTP(S) URLs in both the app and Firestore rules.
 - Never place service-account keys, OAuth client secrets, or other private
   credentials in browser code. `VITE_*` Firebase web config is public.
+- Keep all Firestore paths other than `links` denied by default.
 - Firebase Analytics is optional and requires `VITE_FIREBASE_MEASUREMENT_ID`;
   do not add visible Analytics-related UI.
-- Firestore rules currently deny all reads and writes. Do not add data
-  collections or relax rules until the user specifies the content and access
-  requirements.
-- Keep Firestore deny-by-default behavior. Do not add a permissive catch-all
-  rule.
-- Surface authentication errors to the user; do not silently ignore failures.
+- Surface authentication and Firestore errors to the user; do not silently
+  ignore failures.
 - Do not deploy to or modify a live Firebase project unless the user explicitly
   requests it.
 
@@ -32,5 +35,6 @@ npm test
 npm run build
 ```
 
-Read `README.md` for Firebase project setup and environment variables. Do not
-assume a Firebase project or local `.env.local` file is present.
+Read `README.md` for Firebase project setup, environment variables, and
+deployment steps. Do not assume a Firebase project or local `.env.local` file
+is present.
