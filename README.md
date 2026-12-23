@@ -130,14 +130,6 @@ official [Hosting pricing and quotas](https://firebase.google.com/docs/hosting/u
 and [Firestore pricing](https://firebase.google.com/docs/firestore/pricing)
 before launch.
 
-## GitHub Pages (optional)
-
-The existing GitHub Pages workflow also builds the app. Add the public
-`VITE_FIREBASE_*` values as repository Actions Variables under **Settings** >
-**Secrets and variables** > **Actions** > **Variables**. Add the GitHub Pages
-hostname to Firebase Authentication's authorized domains. Firebase Hosting
-remains the primary deployment path.
-
 ## Official setup references
 
 - [Firebase: Google sign-in for web](https://firebase.google.com/docs/auth/web/google-signin)
