@@ -131,6 +131,66 @@ firebase deploy --only hosting
 The site will be available at `https://rogerb.de`. Firebase Hosting serves the
 build from `dist`; re-run the build and deploy command after each code change.
 
+### GitHub Actions CI and Hosting deployment
+
+The CI workflow runs unit tests, Firestore emulator tests, and a build on pull
+requests and pushes to `main`. For a push to `main`, it checks the required
+production configuration and saves the built site as an artifact. Deployment
+is disabled until the repository variable `ENABLE_PRODUCTION_DEPLOY` is set to
+`true`. When enabled, the workflow deploys that same artifact to Hosting after
+the `production` environment approves the job. It never deploys Firestore rules.
+
+To configure deployment:
+
+1. In GitHub repository **Settings** > **Environments**, create `production`.
+   Add a required reviewer and restrict deployment to `main`. Disable
+   administrator bypass if available. Configure branch protection or a ruleset
+   for `main` to require the **Test and build** check before merging. Required
+   reviewers depend on repository visibility and GitHub plan; if they are not
+   available, do not enable automatic deployment.
+2. In **Settings** > **Secrets and variables** > **Actions** > **Variables**,
+   add repository variables for the `VITE_FIREBASE_*` settings listed above and
+   `VITE_SITE_OWNER_UID`. The API key, auth domain, project ID, app ID, and owner
+   UID are required; the others are optional. These values are public build
+   configuration, not private credentials. The owner UID must match both
+   `firestore.rules` and the rules already deployed to Firebase.
+3. Configure Google Cloud Workload Identity Federation for GitHub Actions using
+   a dedicated service account with the Firebase Hosting Admin role
+   (`roles/firebasehosting.admin`). Do not create a service-account key.
+   Map `google.subject` to `assertion.sub` and `attribute.repository_id` to
+   `assertion.repository_id`. Restrict the provider to this repository's
+   immutable GitHub owner and repository IDs, the `main` ref, the `push` event,
+   the `production` environment, and this workflow. For example, replace the
+   ID placeholders in this provider condition:
+
+   ```text
+   assertion.repository_owner_id == 'OWNER_ID' &&
+   assertion.repository_id == 'REPOSITORY_ID' &&
+   assertion.ref == 'refs/heads/main' &&
+   assertion.event_name == 'push' &&
+   assertion.environment == 'production' &&
+   assertion.workflow_ref == 'rogerbrinkmann/rogerb/.github/workflows/ci.yml@refs/heads/main'
+   ```
+
+   Grant `roles/iam.workloadIdentityUser` on the service account only to the
+   pool principal set matching `attribute.repository_id` for this repository.
+   See Google's [deployment pipeline federation guide](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
+   for the provider and service-account setup.
+4. Add repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER` (the provider's
+   full resource name) and `GCP_DEPLOY_SERVICE_ACCOUNT` (the service account
+   email). Ensure the service account belongs to the project identified by
+   `VITE_FIREBASE_PROJECT_ID`.
+5. After verifying the reviewer protection, federation restrictions, and
+   variables, make sure no workflow runs are in progress and set the repository
+   variable `ENABLE_PRODUCTION_DEPLOY` to `true`. A subsequent push to `main`
+   runs the checks and requests approval before deploying. Leave the variable
+   unset or set it to `false` to disable deployment.
+
+The workflow compares the configured owner UID with the repository's rules;
+it cannot verify which rules are deployed. Deploy rule changes separately and
+deliberately. Do not approve a Hosting deployment until the deployed rules and
+owner configuration are aligned.
+
 Firebase Analytics collects website usage data and sends it to Google. Check
 the privacy and consent requirements that apply to your visitors before
 deploying with Analytics enabled.
