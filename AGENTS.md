@@ -32,8 +32,12 @@ Run the relevant checks before finishing:
 
 ```powershell
 npm test
+npm run test:rules
 npm run build
 ```
+
+The Firestore rules tests use a local emulator with a demo project ID and
+require JDK 25 or newer.
 
 Read `README.md` for Firebase project setup, environment variables, and
 deployment steps. Do not assume a Firebase project or local `.env.local` file

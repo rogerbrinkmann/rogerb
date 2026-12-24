@@ -28,8 +28,13 @@ Run the checks:
 
 ```powershell
 npm test
+npm run test:rules
 npm run build
 ```
+
+`npm run test:rules` requires a JDK 25 or newer and runs the Firestore
+security-rule tests against a local emulator using a demo project ID. It does
+not deploy to or modify a live Firebase project.
 
 ## Set up Google Cloud and Firebase
 

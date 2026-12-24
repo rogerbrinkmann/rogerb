@@ -82,7 +82,7 @@ may write them, and all other Firestore paths remain denied. The owner UID in
 
 ## Verification
 
-- Run `npm test` and `npm run build`.
-- When changing Firestore rules, verify the public-read, owner-write,
-  non-owner-denial, schema, timestamp, and default-deny criteria as well as the
-  client behavior.
+- Run `npm test`, `npm run test:rules`, and `npm run build`.
+- The Firestore Emulator tests cover public reads, owner-only writes, schema and
+  timestamp constraints, and default-deny paths. Continue to verify client
+  behavior when changing the link experience.
