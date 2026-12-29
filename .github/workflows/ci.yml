@@ -59,6 +59,8 @@ jobs:
             }
           '
       - run: npm run build
+      - name: Build the event collector container
+        run: docker build --tag event-collector .
       - name: Record build project
         if: github.event_name == 'push'
         run: printf '%s' "$VITE_FIREBASE_PROJECT_ID" > deployment-project.txt
@@ -73,7 +75,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    name: Deploy rules and Hosting
+    name: Deploy to production
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_DEPLOY == 'true'
     needs: checks
     runs-on: ubuntu-latest
@@ -110,3 +112,13 @@ jobs:
           fi
           npx --no-install firebase deploy --only firestore:rules --project "$FIREBASE_PROJECT_ID" --non-interactive
           npx --no-install firebase deploy --only hosting --project "$FIREBASE_PROJECT_ID" --non-interactive
+      - name: Build the event collector and update the Cloud Run job
+        env:
+          PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          REGION: europe-west1
+        run: |
+          image="$REGION-docker.pkg.dev/$PROJECT_ID/jobs/event-collector:$GITHUB_SHA"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build --tag "$image" .
+          docker push "$image"
+          gcloud run jobs update event-collector --image "$image" --region "$REGION" --project "$PROJECT_ID" --quiet
