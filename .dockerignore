@@ -1,0 +1,8 @@
+**
+!package.json
+!package-lock.json
+!tools/
+!tools/cloud-events.js
+!tools/event-collector.js
+!tools/gemini-events.js
+!tools/gmail-auth.js

@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { collectEvents, messageText, SENDER, validateEvents } from "./event-collector.js";
+
+const encode = (text) => Buffer.from(text).toString("base64url");
+const event = {
+  title: "Winter retreat",
+  startDate: "2027-01-29",
+  endDate: "2027-02-02",
+  location: "Gaflenz",
+  description: "A retreat.",
+  registrationUrl: "https://example.com/register",
+};
+
+function fixture() {
+  const collections = new Map([
+    ["gmailSubjects", new Map([["existing", { subject: "Already imported" }]])],
+  ]);
+  let fetchCount = 0;
+  const firestore = {
+    collection(name) {
+      if (!collections.has(name)) collections.set(name, new Map());
+      const documents = collections.get(name);
+      return {
+        doc(id) {
+          return {
+            get: async () => ({ exists: documents.has(id) }),
+            create: async (data) => {
+              if (documents.has(id)) throw Object.assign(new Error("exists"), { code: 6 });
+              documents.set(id, data);
+            },
+          };
+        },
+      };
+    },
+  };
+  const gmail = {
+    users: {
+      getProfile: async () => ({ data: { emailAddress: "owner@example.com" } }),
+      messages: {
+        list: async () => ({ data: { messages: [{ id: "a" }, { id: "b" }] } }),
+        get: async ({ id }) => {
+          fetchCount += 1;
+          return {
+            data: {
+              id,
+              payload: {
+                mimeType: "text/plain",
+                headers: [{ name: "From", value: `Sender <${SENDER}>` }],
+                body: { data: encode("A newsletter announcing a winter retreat.") },
+              },
+            },
+          };
+        },
+      },
+    },
+  };
+  return {
+    gmail, firestore, collections,
+    importedAt: () => "server-time",
+    extract: async () => [event],
+    getFetchCount: () => fetchCount,
+  };
+}
+
+test("backfills existing messages and deduplicates drafts and reruns", async () => {
+  const setup = fixture();
+  assert.deepEqual(await collectEvents(setup), {
+    scanned: 2, processed: 2, drafts: 1, duplicates: 1, skipped: 0,
+  });
+  const draft = [...setup.collections.get("eventDrafts").values()][0];
+  assert.equal(draft.status, "needs_review");
+  assert.equal(draft.title, event.title);
+  assert.equal(draft.createdAt, "server-time");
+  assert.deepEqual(await collectEvents(setup), {
+    scanned: 2, processed: 0, drafts: 0, duplicates: 0, skipped: 2,
+  });
+  assert.equal(setup.getFetchCount(), 2);
+});
+
+test("failed extraction leaves no checkpoint and retries safely", async () => {
+  const setup = fixture();
+  await assert.rejects(collectEvents({ ...setup, extract: async () => { throw new Error("model failed"); } }), /model failed/);
+  assert.equal(setup.collections.get("gmailEventImports").size, 0);
+  assert.equal((await collectEvents(setup)).processed, 2);
+});
+
+test("extracts inline and attached text and retains HTML links", async () => {
+  const gmail = {
+    users: {
+      messages: {
+        attachments: {
+          get: async () => ({ data: { data: encode('<p>Register <a href="https://example.com">here</a></p>') } }),
+        },
+      },
+    },
+  };
+  const body = await messageText(gmail, {
+    id: "a",
+    payload: {
+      parts: [
+        { mimeType: "text/plain", body: { data: encode("Newsletter") } },
+        { mimeType: "text/html", body: { attachmentId: "html" } },
+        { filename: "ignored.txt", mimeType: "text/plain", body: { data: encode("attachment") } },
+      ],
+    },
+  });
+  assert.match(body.text, /Newsletter/);
+  assert.match(body.text, /https:\/\/example.com/);
+  assert.doesNotMatch(body.text, /attachment/);
+  assert.equal(body.hasImages, false);
+});
+
+test("flags newsletters containing images for review", async () => {
+  const body = await messageText({}, {
+    payload: {
+      mimeType: "text/html",
+      body: { data: encode("<p>Newsletter</p><img src='event.png'>") },
+    },
+  });
+  assert.equal(body.hasImages, true);
+});
+
+test("rejects malformed or partial AI data and invalid links and dates", () => {
+  assert.deepEqual(validateEvents([event]), [event]);
+  assert.throws(() => validateEvents(null), /invalid event list/);
+  assert.throws(() => validateEvents([{ ...event, startDate: "2027-02-30" }]), /invalid event fields/);
+  assert.throws(() => validateEvents([{ ...event, endDate: "2027-01-01" }]), /invalid event fields/);
+  assert.throws(() => validateEvents([{ ...event, registrationUrl: "javascript:alert(1)" }]), /invalid registration URL/);
+  assert.throws(() => validateEvents([{ ...event, location: undefined }]), /invalid event fields/);
+});
