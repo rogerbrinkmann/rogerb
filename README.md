@@ -204,6 +204,122 @@ official [Hosting pricing and quotas](https://firebase.google.com/docs/hosting/u
 and [Firestore pricing](https://firebase.google.com/docs/firestore/pricing)
 before launch.
 
+## Automated private event collection
+
+The Cloud Run job in `tools/cloud-events.js` reads all Gmail messages from
+`ffwpu-europe@europeanoffice.ccsend.com` (including archived, spam, and trash)
+without changing them, and sends their text and HTML-derived text and links to
+the configured Vertex AI Gemini model. It stores candidates in `eventDrafts`
+with `status: "needs_review"`; it does not publish events or change the website.
+`gmailEventImports` records completed messages. Both collections are denied to
+browser clients by the existing rules; inspect drafts with an authorized
+Firestore console account. Automated tests use mocks and the demo Firestore
+emulator; they never connect to Gmail or a live project.
+
+The job sends the **full text of each newsletter**, including any personal
+information or tracking links in it, to Vertex AI. It does not store raw email
+bodies in Firestore or intentionally log them. Choose a suitable Google Cloud
+region, review Vertex AI data handling and Gmail restricted-scope policies before
+running, and ensure the Gmail account owner has authorized this use. The model
+can miss events or invent details; every draft requires review. Images are not
+sent to the model or analyzed. A processed message containing images is marked
+`imageContentNotAnalyzed: true`; every checkpoint is marked `needs_review` even
+when no candidates were found. Emails with no readable text or text over 500 KB
+fail rather than being silently truncated.
+
+Each draft stores a title, optional dates (`YYYY-MM-DD`), location, description,
+registration URL, source checkpoint ID, review status, and server timestamp.
+The source checkpoint stores the Gmail message ID. Repeated runs skip completed
+messages. Draft creation is atomic and matching normalized titles, start dates
+and locations are deduplicated; differing descriptions of the same event can
+still produce duplicates, and distinct events with identical keys can collide.
+Reviewers should check both. Failed messages have no checkpoint and are retried;
+drafts created before failure are retained. The job does not overwrite drafts.
+To retry a completed message after reviewing the implications, remove its
+checkpoint using an authorized server tool or Firebase Console; existing drafts
+are not overwritten.
+
+### Gmail authorization
+
+The job cannot open a browser, so create its refresh token once with Google's
+[OAuth 2.0 Playground](https://developers.google.com/oauthplayground):
+
+1. Enable the **Gmail API**. In Google Auth platform, configure the consent
+   screen and add `https://www.googleapis.com/auth/gmail.readonly` under Data
+   Access. For a personal Gmail account choose **External**.
+2. Create an OAuth client of type **Web application** with the authorized
+   redirect URI `https://developers.google.com/oauthplayground`.
+3. In the Playground's settings (gear icon), select **Use your own OAuth
+   credentials**, enter that client's ID and secret, and keep access type
+   **Offline**. With the Playground's default credentials, refresh tokens are
+   revoked after 24 hours.
+4. In step 1 enter the `gmail.readonly` scope above, authorize with the Gmail
+   account that receives the newsletter, then in step 2 select **Exchange
+   authorization code for tokens** and copy the refresh token.
+5. In the Secret Manager console, create a secret with this value:
+
+   ```json
+   {
+     "type": "authorized_user",
+     "client_id": "YOUR_CLIENT_ID",
+     "client_secret": "YOUR_CLIENT_SECRET",
+     "refresh_token": "YOUR_REFRESH_TOKEN"
+   }
+   ```
+
+Afterwards, remove the Playground redirect URI from the OAuth client. Never put
+the client secret or token in Git, `src`, `public`, `VITE_*` variables, container
+images, logs, or command-line arguments. Refresh tokens of an External app in
+Testing status expire after seven days. If a token expires or is revoked,
+authorize again and add a new secret version.
+
+### Cloud setup
+
+Provisioning and deployment are separate actions and are not performed by tests.
+Cloud Run, Cloud Scheduler, Secret Manager, Vertex AI, image storage/builds and
+Firestore can require billing or incur charges. Check Gmail's restricted-scope
+verification and server-side security-assessment requirements for your use before
+deploying. The deployment project must have access to the target Firestore default
+database; the current job uses the same project for Vertex AI and Firestore.
+
+1. Enable the Cloud Run, Cloud Scheduler, Secret Manager, Vertex AI and Gmail
+   APIs, plus Cloud Build and Artifact Registry if building with Google Cloud.
+2. Create a dedicated job service account with the necessary Firestore data and
+   Vertex AI permissions, and Secret Manager Secret Accessor **on the Gmail
+   secret only**. Server SDKs use IAM and bypass Firestore rules; Firestore IAM
+   permissions can allow access to other collections too. Do not use a
+   service-account key.
+3. Create the Gmail token as described in [Gmail authorization](#gmail-authorization),
+   store it as a Secret Manager secret, and mount it read-only in the Cloud Run
+   job, for example at `/secrets/gmail/token.json`.
+4. Build the provided `Dockerfile` into Artifact Registry and create a Cloud Run
+   **job** using the dedicated service account and mounted secret. `.dockerignore`
+   and `.gcloudignore` allowlist only the job files, excluding the sample `.eml`,
+   local configuration, and credentials from Docker and gcloud source uploads.
+   Review the source-upload list before building with any other tool. Set:
+
+   | Environment variable | Value |
+   | --- | --- |
+   | `GOOGLE_CLOUD_PROJECT` | Firebase/Vertex AI project ID |
+   | `GOOGLE_CLOUD_LOCATION` | Vertex AI location, such as `eu` |
+   | `GEMINI_MODEL` | A Gemini model available in that location, such as `gemini-3.8-flash` |
+   | `GMAIL_TOKEN_PATH` | Mounted secret path, such as `/secrets/gmail/token.json` |
+
+   Configure one task per execution and a suitable timeout. Logs contain counts
+   and safe error categories, not subjects or bodies. Check permissions, token
+   validity and model availability when a job fails.
+5. After checking costs and permissions, use the job's **Triggers** tab to add a
+   daily Cloud Scheduler trigger. Give its separate invoker service account
+   permission to execute this job only. Configure Cloud Monitoring alerts for
+   failed executions and review them; alerting is not created automatically.
+   Scheduler retries or overlapping runs may repeat Gmail and model calls, but
+   atomic document creation prevents overwriting existing drafts and checkpoints.
+
+The job needs no machine running after deployment. It does not automatically
+deploy itself, configure scheduling or alerts, or expose an event-review UI.
+Public or signed-in website access is not available under this repository's
+current Firestore and homepage requirements.
+
 ## Official setup references
 
 - [Firebase: Google sign-in for web](https://firebase.google.com/docs/auth/web/google-signin)

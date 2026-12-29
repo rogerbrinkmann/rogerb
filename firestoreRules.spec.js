@@ -16,6 +16,8 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import test, { after, before, beforeEach } from "node:test";
+import { Firestore, FieldValue } from "@google-cloud/firestore";
+import { collectEvents, SENDER } from "./tools/event-collector.js";
 
 const PROJECT_ID = "demo-rogerb-rules";
 const RULES = await readFile(new URL("./firestore.rules", import.meta.url), "utf8");
@@ -233,4 +235,58 @@ test("all Firestore paths outside link documents are denied", async () => {
   await assertFails(
     getDoc(doc(publicDb, "links", "public-link", "metadata", "private")),
   );
+});
+
+test("event drafts and import checkpoints are denied to browser clients", async () => {
+  const ownerDb = ownerFirestore();
+  const anonymousDb = testEnvironment.unauthenticatedContext().firestore();
+  for (const name of ["eventDrafts", "gmailEventImports"]) {
+    await assertFails(getDoc(doc(ownerDb, name, "item")));
+    await assertFails(getDocs(collection(anonymousDb, name)));
+    await assertFails(setDoc(doc(ownerDb, name, "item"), { value: true }));
+  }
+});
+
+test("event collector backfills and safely repeats against Firestore", async () => {
+  const firestore = new Firestore({ projectId: PROJECT_ID });
+  const gmail = {
+    users: {
+      getProfile: async () => ({ data: { emailAddress: "test@example.com" } }),
+      messages: {
+        list: async () => ({ data: { messages: [{ id: "existing-message" }] } }),
+        get: async () => ({
+          data: {
+            id: "existing-message",
+            payload: {
+              mimeType: "text/plain",
+              headers: [{ name: "From", value: SENDER }],
+              body: { data: Buffer.from("Upcoming event").toString("base64url") },
+            },
+          },
+        }),
+      },
+    },
+  };
+  const options = {
+    gmail,
+    firestore,
+    importedAt: () => FieldValue.serverTimestamp(),
+    extract: async () => [{
+      title: "Test event",
+      startDate: "2027-01-29",
+      endDate: null,
+      location: null,
+      description: null,
+      registrationUrl: null,
+    }],
+  };
+  try {
+    assert.equal((await collectEvents(options)).drafts, 1);
+    assert.equal((await collectEvents(options)).skipped, 1);
+    const drafts = await firestore.collection("eventDrafts").get();
+    assert.equal(drafts.size, 1);
+    assert.equal(drafts.docs[0].data().status, "needs_review");
+  } finally {
+    await firestore.terminate();
+  }
 });
