@@ -134,13 +134,17 @@ build from `dist`; re-run the build and deploy command after each code change.
 
 ### GitHub Actions CI and deployment
 
-The CI workflow runs unit tests, Firestore emulator tests, and a build on pull
+The CI workflow runs unit tests, Firestore emulator tests, a site build and a
+job container build on pull
 requests and pushes to `main`. For a push to `main`, it checks the required
 production configuration and saves the built site as an artifact. Deployment
 is disabled until the repository variable `ENABLE_PRODUCTION_DEPLOY` is set to
 `true`. When enabled, after the `production` environment approves the job, the
 workflow deploys `firestore.rules` from the same commit and then that artifact
-to Hosting. Indexes and the Cloud Run job are not deployed.
+to Hosting. It then builds the event collector from that commit, pushes it to
+Artifact Registry tagged with the commit SHA, and updates the image of the
+existing `event-collector` Cloud Run job. It does not run the job, change its
+settings or deploy indexes.
 
 To configure deployment:
 
@@ -165,6 +169,19 @@ To configure deployment:
    - Service Usage Consumer (`roles/serviceusage.serviceUsageConsumer`)
    - Cloud Datastore Index Admin (`roles/datastore.indexAdmin`), so the CLI can
      look up the database; it grants no access to documents
+
+   To update the job, first complete [Cloud setup](#cloud-setup) with an
+   Artifact Registry repository `jobs` and a job `event-collector`, both in
+   `europe-west1`. Then grant the deployment account these roles only on the
+   named resource, not on the project:
+
+   - Artifact Registry Writer (`roles/artifactregistry.writer`) on `jobs`
+   - Cloud Run Developer (`roles/run.developer`) on the `event-collector` job
+   - Service Account User (`roles/iam.serviceAccountUser`) on the job's service
+     account
+
+   Anyone who can deploy through this workflow can change the code that reads
+   Gmail, so restrict who can merge and approve.
 
    Map `google.subject` to `assertion.sub` and `attribute.repository_id` to
    `assertion.repository_id`. Restrict the provider to this repository's
@@ -325,8 +342,9 @@ database; the current job uses the same project for Vertex AI and Firestore.
    Scheduler retries or overlapping runs may repeat Gmail and model calls, but
    atomic document creation prevents overwriting existing drafts and checkpoints.
 
-The job needs no machine running after deployment. It does not automatically
-deploy itself or configure scheduling or alerts. The website has no event
+The job needs no machine running after deployment. The initial job, scheduling
+and alerts must be set up by hand; afterwards the GitHub Actions deployment can
+update the job's image. The website has no event
 review or editing controls. Deploy `firestore.rules` before the site (the
 GitHub Actions deployment does this), or the owner sees a permission error
 instead of events.
