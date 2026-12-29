@@ -333,7 +333,9 @@ database; the current job uses the same project for Vertex AI and Firestore.
    | `GMAIL_TOKEN_PATH` | Mounted secret path, such as `/secrets/gmail/token.json` |
 
    Configure one task per execution and a suitable timeout. Logs contain counts
-   and safe error categories, not subjects or bodies. Check permissions, token
+   and error reasons, not subjects or bodies. A failure logs
+   `Event collection failed:` followed by the job's own message, or only the
+   type, code and status for library errors. Check permissions, token
    validity and model availability when a job fails.
 5. After checking costs and permissions, use the job's **Triggers** tab to add a
    daily Cloud Scheduler trigger. Give its separate invoker service account

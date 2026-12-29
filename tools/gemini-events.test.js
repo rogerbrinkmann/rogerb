@@ -21,7 +21,7 @@ test("rejects incomplete or invalid model responses", async () => {
   const ai = { models: { generateContent: async () => ({
     candidates: [{ finishReason: "MAX_TOKENS" }], text: '{"events":[]}',
   }) } };
-  await assert.rejects(extractGeminiEvents(ai, "model", "newsletter"), /complete response/);
+  await assert.rejects(extractGeminiEvents(ai, "model", "newsletter"), /finish reason: MAX_TOKENS/);
   ai.models.generateContent = async () => ({ candidates: [{ finishReason: "STOP" }], text: "invalid" });
-  await assert.rejects(extractGeminiEvents(ai, "model", "newsletter"), SyntaxError);
+  await assert.rejects(extractGeminiEvents(ai, "model", "newsletter"), /invalid JSON/);
 });

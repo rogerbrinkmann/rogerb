@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collectEvents, messageText, SENDER, validateEvents } from "./event-collector.js";
+import {
+  collectEvents, CollectorError, describeError, messageText, SENDER, validateEvents,
+} from "./event-collector.js";
+
+test("logs own error messages but only identifiers from library errors", () => {
+  assert.equal(describeError(new CollectorError("Known reason.")), "Known reason.");
+  const error = Object.assign(new SyntaxError("private newsletter text"), { code: "bad value", status: 429 });
+  assert.equal(describeError(error), "SyntaxError, status 429");
+});
 
 const encode = (text) => Buffer.from(text).toString("base64url");
 const event = {

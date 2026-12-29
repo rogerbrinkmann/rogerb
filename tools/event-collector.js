@@ -7,6 +7,20 @@ const MAX_EVENTS = 100;
 const DRAFTS = "eventDrafts";
 const PROCESSED = "gmailEventImports";
 
+// Messages are logged, so they must never contain email content or credentials.
+export class CollectorError extends Error {}
+
+export function describeError(error) {
+  if (error instanceof CollectorError) return error.message;
+  // Library messages can quote email or token content, so log identifiers only.
+  const safe = (value) => /^[a-z0-9_-]+$/i.test(String(value ?? ""));
+  return [
+    safe(error?.name) ? error.name : "UnknownError",
+    safe(error?.code) ? `code ${error.code}` : "",
+    safe(error?.status) ? `status ${error.status}` : "",
+  ].filter(Boolean).join(", ");
+}
+
 function hash(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
@@ -49,12 +63,12 @@ export async function messageText(gmail, message) {
           userId: "me", messageId: message.id, id: part.body.attachmentId,
         });
         data = response.data.data;
-        if (!data) throw new Error("Gmail returned an empty text attachment.");
+        if (!data) throw new CollectorError("Gmail returned an empty text attachment.");
       }
       if (data) {
         const bytes = Buffer.from(data, "base64url");
         total += bytes.length;
-        if (total > MAX_BODY_BYTES) throw new Error("Newsletter exceeds the body size limit.");
+        if (total > MAX_BODY_BYTES) throw new CollectorError("Newsletter exceeds the body size limit.");
         const contentType = part.headers?.find((h) => h.name?.toLowerCase() === "content-type")?.value;
         const charset = contentType?.match(/charset\s*=\s*"?([^";\s]+)/i)?.[1] ?? "utf-8";
         const text = new TextDecoder(charset, { fatal: true }).decode(bytes);
@@ -65,7 +79,7 @@ export async function messageText(gmail, message) {
     for (const child of part.parts ?? []) await visit(child);
   }
   await visit(message.payload ?? {});
-  if (!bodies.length) throw new Error("Newsletter has no readable text body.");
+  if (!bodies.length) throw new CollectorError("Newsletter has no readable text body.");
   return {
     text: bodies.join("\n\n--- Alternative email representation ---\n\n"),
     hasImages,
@@ -81,11 +95,11 @@ function validDate(value) {
 
 export function validateEvents(events) {
   if (!Array.isArray(events) || events.length > MAX_EVENTS) {
-    throw new Error("Gemini returned an invalid event list.");
+    throw new CollectorError("Gemini returned an invalid event list.");
   }
   return events.map((event) => {
     if (!event || typeof event !== "object" || Array.isArray(event)) {
-      throw new Error("Gemini returned an invalid event.");
+      throw new CollectorError("Gemini returned an invalid event.");
     }
     const { title, startDate, endDate, location, description, registrationUrl } = event;
     if (typeof title !== "string" || !title.trim() || title.length > 200 ||
@@ -94,13 +108,13 @@ export function validateEvents(events) {
         ![location, description, registrationUrl].every((v) => v === null || typeof v === "string") ||
         (location?.length ?? 0) > 500 || (description?.length ?? 0) > 4000 ||
         (registrationUrl?.length ?? 0) > 2048) {
-      throw new Error("Gemini returned invalid event fields.");
+      throw new CollectorError("Gemini returned invalid event fields.");
     }
     if (registrationUrl !== null) {
       let parsed;
-      try { parsed = new URL(registrationUrl); } catch { throw new Error("Gemini returned an invalid registration URL."); }
+      try { parsed = new URL(registrationUrl); } catch { throw new CollectorError("Gemini returned an invalid registration URL."); }
       if (!["http:", "https:"].includes(parsed.protocol)) {
-        throw new Error("Gemini returned an invalid registration URL.");
+        throw new CollectorError("Gemini returned an invalid registration URL.");
       }
     }
     return { title: title.trim(), startDate, endDate, location, description, registrationUrl };
@@ -110,7 +124,7 @@ export function validateEvents(events) {
 export async function collectEvents({ gmail, firestore, extract, importedAt }) {
   const profile = (await gmail.users.getProfile({ userId: "me" })).data;
   if (typeof profile.emailAddress !== "string" || !profile.emailAddress) {
-    throw new Error("Gmail did not return the signed-in mailbox address.");
+    throw new CollectorError("Gmail did not return the signed-in mailbox address.");
   }
   const mailbox = profile.emailAddress.toLowerCase();
   const counts = { scanned: 0, processed: 0, drafts: 0, duplicates: 0, skipped: 0 };
@@ -121,7 +135,7 @@ export async function collectEvents({ gmail, firestore, extract, importedAt }) {
       userId: "me", q: `from:${SENDER}`, includeSpamTrash: true, maxResults: 500, pageToken,
     })).data;
     for (const item of page.messages ?? []) {
-      if (!item.id) throw new Error("Gmail returned a message without an ID.");
+      if (!item.id) throw new CollectorError("Gmail returned a message without an ID.");
       counts.scanned += 1;
       const sourceId = hash([mailbox, item.id]);
       const checkpoint = firestore.collection(PROCESSED).doc(sourceId);
@@ -133,7 +147,7 @@ export async function collectEvents({ gmail, firestore, extract, importedAt }) {
         userId: "me", id: item.id, format: "full",
       })).data;
       const from = message.payload?.headers?.find((h) => h.name?.toLowerCase() === "from")?.value;
-      if (typeof from !== "string") throw new Error("A newsletter has no From header.");
+      if (typeof from !== "string") throw new CollectorError("A newsletter has no From header.");
       const address = from.trim().match(/(?:^|<)\s*([^<>\s]+@[^<>\s]+)\s*>?$/)?.[1];
       if (address?.toLowerCase() !== SENDER) {
         counts.skipped += 1;
@@ -173,7 +187,7 @@ export async function collectEvents({ gmail, firestore, extract, importedAt }) {
       }
     }
     pageToken = page.nextPageToken;
-    if (pageToken && pages.has(pageToken)) throw new Error("Gmail returned a repeated pagination token.");
+    if (pageToken && pages.has(pageToken)) throw new CollectorError("Gmail returned a repeated pagination token.");
     if (pageToken) pages.add(pageToken);
   } while (pageToken);
   return counts;

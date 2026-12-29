@@ -1,3 +1,5 @@
+import { CollectorError } from "./event-collector.js";
+
 const eventSchema = {
   type: "OBJECT",
   properties: {
@@ -32,8 +34,14 @@ export async function extractGeminiEvents(ai, model, body, now = new Date()) {
       maxOutputTokens: 8192,
     },
   });
-  if (response.candidates?.[0]?.finishReason !== "STOP" || !response.text) {
-    throw new Error("Gemini did not return a complete response.");
+  const finishReason = response.candidates?.[0]?.finishReason;
+  if (finishReason !== "STOP" || !response.text) {
+    const reason = /^[A-Z_]+$/.test(finishReason ?? "") ? finishReason : "none";
+    throw new CollectorError(`Gemini did not return a complete response (finish reason: ${reason}).`);
   }
-  return JSON.parse(response.text).events;
+  try {
+    return JSON.parse(response.text).events;
+  } catch {
+    throw new CollectorError("Gemini returned invalid JSON.");
+  }
 }

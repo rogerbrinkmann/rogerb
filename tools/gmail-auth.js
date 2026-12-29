@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import { CollectorError } from "./event-collector.js";
 
 export function savedGmailAuth(credentials) {
   if (
@@ -7,7 +8,7 @@ export function savedGmailAuth(credentials) {
     !credentials.client_secret ||
     !credentials.refresh_token
   ) {
-    throw new Error("Invalid Gmail token secret. Authorize again and update it.");
+    throw new CollectorError("Invalid Gmail token secret. Authorize again and update it.");
   }
   const auth = new google.auth.OAuth2({
     clientId: credentials.client_id,

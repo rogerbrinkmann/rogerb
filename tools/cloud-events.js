@@ -3,7 +3,7 @@ import { Firestore, FieldValue } from "@google-cloud/firestore";
 import { GoogleGenAI } from "@google/genai";
 import { google } from "googleapis";
 import { savedGmailAuth } from "./gmail-auth.js";
-import { collectEvents } from "./event-collector.js";
+import { collectEvents, CollectorError, describeError } from "./event-collector.js";
 import { extractGeminiEvents } from "./gemini-events.js";
 
 async function main() {
@@ -12,7 +12,7 @@ async function main() {
   const model = process.env.GEMINI_MODEL;
   const tokenPath = process.env.GMAIL_TOKEN_PATH;
   if (!project || !location || !model || !tokenPath) {
-    throw new Error("GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, GEMINI_MODEL and GMAIL_TOKEN_PATH are required.");
+    throw new CollectorError("GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, GEMINI_MODEL and GMAIL_TOKEN_PATH are required.");
   }
   const auth = savedGmailAuth(JSON.parse(await readFile(tokenPath, "utf8")));
   const ai = new GoogleGenAI({ vertexai: true, project, location, apiVersion: "v1" });
@@ -31,7 +31,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  const code = /^[a-z0-9_-]+$/i.test(String(error.code ?? "")) ? `, code ${error.code}` : "";
-  console.error(`Event collection failed (${error.name}${code}). Check token validity, configuration and job permissions.`);
+  console.error(`Event collection failed: ${describeError(error)}`);
   process.exitCode = 1;
 });
