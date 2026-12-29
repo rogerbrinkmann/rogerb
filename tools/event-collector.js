@@ -143,9 +143,10 @@ export async function collectEvents({ gmail, firestore, extract, importedAt }) {
       const events = validateEvents(await extract(body.text));
       for (const event of events) {
         const normalizedTitle = event.title.toLowerCase().replace(/\s+/g, " ");
+        const location = (event.location ?? "").toLowerCase().trim();
         const key = event.startDate
-          ? [normalizedTitle, event.startDate, (event.location ?? "").toLowerCase().trim()]
-          : [sourceId, normalizedTitle];
+          ? [normalizedTitle, event.startDate, location]
+          : [normalizedTitle, location];
         const reference = firestore.collection(DRAFTS).doc(hash(key));
         try {
           await reference.create({

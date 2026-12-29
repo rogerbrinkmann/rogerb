@@ -5,8 +5,9 @@ stored in Cloud Firestore. The signed-in site owner can add, edit, and delete
 those links. No sample links are included.
 
 Google sign-in uses Firebase Authentication. Firestore rules allow anyone to
-read link entries, but only the configured owner UID can change them. All
-other Firestore paths are denied.
+read link entries, but only the configured owner UID can change them. The
+owner also sees upcoming events collected from newsletters (read-only; no one
+else can read them). All other Firestore paths are denied.
 
 ## Run locally
 
@@ -131,14 +132,15 @@ firebase deploy --only hosting
 The site will be available at `https://rogerb.de`. Firebase Hosting serves the
 build from `dist`; re-run the build and deploy command after each code change.
 
-### GitHub Actions CI and Hosting deployment
+### GitHub Actions CI and deployment
 
 The CI workflow runs unit tests, Firestore emulator tests, and a build on pull
 requests and pushes to `main`. For a push to `main`, it checks the required
 production configuration and saves the built site as an artifact. Deployment
 is disabled until the repository variable `ENABLE_PRODUCTION_DEPLOY` is set to
-`true`. When enabled, the workflow deploys that same artifact to Hosting after
-the `production` environment approves the job. It never deploys Firestore rules.
+`true`. When enabled, after the `production` environment approves the job, the
+workflow deploys `firestore.rules` from the same commit and then that artifact
+to Hosting. Indexes and the Cloud Run job are not deployed.
 
 To configure deployment:
 
@@ -152,11 +154,18 @@ To configure deployment:
    add repository variables for the `VITE_FIREBASE_*` settings listed above and
    `VITE_SITE_OWNER_UID`. The API key, auth domain, project ID, app ID, and owner
    UID are required; the others are optional. These values are public build
-   configuration, not private credentials. The owner UID must match both
-   `firestore.rules` and the rules already deployed to Firebase.
+   configuration, not private credentials. The owner UID must match
+   `firestore.rules`.
 3. Configure Google Cloud Workload Identity Federation for GitHub Actions using
-   a dedicated service account with the Firebase Hosting Admin role
-   (`roles/firebasehosting.admin`). Do not create a service-account key.
+   a dedicated service account with these roles. Do not create a
+   service-account key.
+
+   - Firebase Hosting Admin (`roles/firebasehosting.admin`)
+   - Firebase Rules Admin (`roles/firebaserules.admin`)
+   - Service Usage Consumer (`roles/serviceusage.serviceUsageConsumer`)
+   - Cloud Datastore Index Admin (`roles/datastore.indexAdmin`), so the CLI can
+     look up the database; it grants no access to documents
+
    Map `google.subject` to `assertion.sub` and `attribute.repository_id` to
    `assertion.repository_id`. Restrict the provider to this repository's
    immutable GitHub owner and repository IDs, the `main` ref, the `push` event,
@@ -186,10 +195,10 @@ To configure deployment:
    runs the checks and requests approval before deploying. Leave the variable
    unset or set it to `false` to disable deployment.
 
-The workflow compares the configured owner UID with the repository's rules;
-it cannot verify which rules are deployed. Deploy rule changes separately and
-deliberately. Do not approve a Hosting deployment until the deployed rules and
-owner configuration are aligned.
+The workflow compares the configured owner UID with the repository's rules
+before deploying them. A deployment replaces any rules edited in the Firebase
+Console, and approving or re-running an older run restores its older rules, so
+review rule changes before merging and approve only the latest run.
 
 Firebase Analytics collects website usage data and sends it to Google. Check
 the privacy and consent requirements that apply to your visitors before
@@ -210,10 +219,10 @@ The Cloud Run job in `tools/cloud-events.js` reads all Gmail messages from
 `ffwpu-europe@europeanoffice.ccsend.com` (including archived, spam, and trash)
 without changing them, and sends their text and HTML-derived text and links to
 the configured Vertex AI Gemini model. It stores candidates in `eventDrafts`
-with `status: "needs_review"`; it does not publish events or change the website.
-`gmailEventImports` records completed messages. Both collections are denied to
-browser clients by the existing rules; inspect drafts with an authorized
-Firestore console account. Automated tests use mocks and the demo Firestore
+with `status: "needs_review"`; it does not publish events. The website lists
+upcoming and undated drafts to the signed-in owner only. All other browser
+access to `eventDrafts`, and all access to `gmailEventImports` (the record of
+completed messages), is denied. Automated tests use mocks and the demo Firestore
 emulator; they never connect to Gmail or a live project.
 
 The job sends the **full text of each newsletter**, including any personal
@@ -231,8 +240,9 @@ Each draft stores a title, optional dates (`YYYY-MM-DD`), location, description,
 registration URL, source checkpoint ID, review status, and server timestamp.
 The source checkpoint stores the Gmail message ID. Repeated runs skip completed
 messages. Draft creation is atomic and matching normalized titles, start dates
-and locations are deduplicated; differing descriptions of the same event can
-still produce duplicates, and distinct events with identical keys can collide.
+and locations are deduplicated (title and location for undated events);
+differently worded titles or locations can still produce duplicates, and
+distinct events with identical keys, such as yearly undated ones, can collide.
 Reviewers should check both. Failed messages have no checkpoint and are retried;
 drafts created before failure are retained. The job does not overwrite drafts.
 To retry a completed message after reviewing the implications, remove its
@@ -316,9 +326,10 @@ database; the current job uses the same project for Vertex AI and Firestore.
    atomic document creation prevents overwriting existing drafts and checkpoints.
 
 The job needs no machine running after deployment. It does not automatically
-deploy itself, configure scheduling or alerts, or expose an event-review UI.
-Public or signed-in website access is not available under this repository's
-current Firestore and homepage requirements.
+deploy itself or configure scheduling or alerts. The website has no event
+review or editing controls. Deploy `firestore.rules` before the site (the
+GitHub Actions deployment does this), or the owner sees a permission error
+instead of events.
 
 ## Official setup references
 

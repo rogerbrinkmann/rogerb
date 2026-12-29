@@ -78,6 +78,14 @@ test("backfills existing messages and deduplicates drafts and reruns", async () 
   assert.equal(setup.getFetchCount(), 2);
 });
 
+test("deduplicates undated events across newsletters by title and location", async () => {
+  const setup = fixture();
+  const undated = { ...event, startDate: null, endDate: null };
+  const counts = await collectEvents({ ...setup, extract: async () => [undated] });
+  assert.equal(counts.drafts, 1);
+  assert.equal(counts.duplicates, 1);
+});
+
 test("failed extraction leaves no checkpoint and retries safely", async () => {
   const setup = fixture();
   await assert.rejects(collectEvents({ ...setup, extract: async () => { throw new Error("model failed"); } }), /model failed/);

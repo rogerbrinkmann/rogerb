@@ -237,14 +237,31 @@ test("all Firestore paths outside link documents are denied", async () => {
   );
 });
 
-test("event drafts and import checkpoints are denied to browser clients", async () => {
+test("only the owner can read event drafts and no browser can write them", async () => {
+  await testEnvironment.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "eventDrafts", "item"), { title: "Private" });
+  });
   const ownerDb = ownerFirestore();
-  const anonymousDb = testEnvironment.unauthenticatedContext().firestore();
-  for (const name of ["eventDrafts", "gmailEventImports"]) {
-    await assertFails(getDoc(doc(ownerDb, name, "item")));
-    await assertFails(getDocs(collection(anonymousDb, name)));
-    await assertFails(setDoc(doc(ownerDb, name, "item"), { value: true }));
+
+  await assertSucceeds(getDoc(doc(ownerDb, "eventDrafts", "item")));
+  await assertSucceeds(getDocs(collection(ownerDb, "eventDrafts")));
+  await assertFails(setDoc(doc(ownerDb, "eventDrafts", "new"), { title: "New" }));
+  await assertFails(updateDoc(doc(ownerDb, "eventDrafts", "item"), { title: "Changed" }));
+  await assertFails(deleteDoc(doc(ownerDb, "eventDrafts", "item")));
+
+  for (const db of [
+    testEnvironment.unauthenticatedContext().firestore(),
+    testEnvironment.authenticatedContext("not-the-owner").firestore(),
+  ]) {
+    await assertFails(getDoc(doc(db, "eventDrafts", "item")));
+    await assertFails(getDocs(collection(db, "eventDrafts")));
   }
+});
+
+test("import checkpoints are denied to browser clients", async () => {
+  const ownerDb = ownerFirestore();
+  await assertFails(getDoc(doc(ownerDb, "gmailEventImports", "item")));
+  await assertFails(setDoc(doc(ownerDb, "gmailEventImports", "item"), { value: true }));
 });
 
 test("event collector backfills and safely repeats against Firestore", async () => {

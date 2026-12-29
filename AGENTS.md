@@ -4,7 +4,8 @@
 
 This is a minimal JavaScript React single-page app built with Vite. The page
 shows the `rogerb.de` name, Google sign-in, and user-managed public website
-links. The configured owner can manage those links after signing in.
+links. The configured owner can manage those links after signing in and see a
+read-only list of upcoming events collected from newsletters.
 
 ## Required invariants
 
@@ -18,7 +19,10 @@ links. The configured owner can manage those links after signing in.
   validate HTTP(S) URLs in both the app and Firestore rules.
 - Never place service-account keys, OAuth client secrets, or other private
   credentials in browser code. `VITE_*` Firebase web config is public.
-- Keep all Firestore paths other than `links` denied by default.
+- Only the configured owner UID may read `eventDrafts`; browsers may never
+  write them.
+- Keep all Firestore paths other than `links` and `eventDrafts` denied by
+  default.
 - Firebase Analytics is optional and requires `VITE_FIREBASE_MEASUREMENT_ID`;
   do not add visible Analytics-related UI.
 - Surface authentication and Firestore errors to the user; do not silently
