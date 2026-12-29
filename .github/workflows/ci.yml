@@ -73,7 +73,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    name: Deploy Hosting
+    name: Deploy rules and Hosting
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_DEPLOY == 'true'
     needs: checks
     runs-on: ubuntu-latest
@@ -100,7 +100,7 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
-      - name: Deploy tested artifact to Firebase Hosting
+      - name: Deploy tested rules and site to Firebase
         env:
           FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
         run: |
@@ -108,4 +108,5 @@ jobs:
             echo "::error::Firebase project changed since the site was built."
             exit 1
           fi
+          npx --no-install firebase deploy --only firestore:rules --project "$FIREBASE_PROJECT_ID" --non-interactive
           npx --no-install firebase deploy --only hosting --project "$FIREBASE_PROJECT_ID" --non-interactive

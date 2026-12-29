@@ -132,14 +132,15 @@ firebase deploy --only hosting
 The site will be available at `https://rogerb.de`. Firebase Hosting serves the
 build from `dist`; re-run the build and deploy command after each code change.
 
-### GitHub Actions CI and Hosting deployment
+### GitHub Actions CI and deployment
 
 The CI workflow runs unit tests, Firestore emulator tests, and a build on pull
 requests and pushes to `main`. For a push to `main`, it checks the required
 production configuration and saves the built site as an artifact. Deployment
 is disabled until the repository variable `ENABLE_PRODUCTION_DEPLOY` is set to
-`true`. When enabled, the workflow deploys that same artifact to Hosting after
-the `production` environment approves the job. It never deploys Firestore rules.
+`true`. When enabled, after the `production` environment approves the job, the
+workflow deploys `firestore.rules` from the same commit and then that artifact
+to Hosting. Indexes and the Cloud Run job are not deployed.
 
 To configure deployment:
 
@@ -153,11 +154,18 @@ To configure deployment:
    add repository variables for the `VITE_FIREBASE_*` settings listed above and
    `VITE_SITE_OWNER_UID`. The API key, auth domain, project ID, app ID, and owner
    UID are required; the others are optional. These values are public build
-   configuration, not private credentials. The owner UID must match both
-   `firestore.rules` and the rules already deployed to Firebase.
+   configuration, not private credentials. The owner UID must match
+   `firestore.rules`.
 3. Configure Google Cloud Workload Identity Federation for GitHub Actions using
-   a dedicated service account with the Firebase Hosting Admin role
-   (`roles/firebasehosting.admin`). Do not create a service-account key.
+   a dedicated service account with these roles. Do not create a
+   service-account key.
+
+   - Firebase Hosting Admin (`roles/firebasehosting.admin`)
+   - Firebase Rules Admin (`roles/firebaserules.admin`)
+   - Service Usage Consumer (`roles/serviceusage.serviceUsageConsumer`)
+   - Cloud Datastore Index Admin (`roles/datastore.indexAdmin`), so the CLI can
+     look up the database; it grants no access to documents
+
    Map `google.subject` to `assertion.sub` and `attribute.repository_id` to
    `assertion.repository_id`. Restrict the provider to this repository's
    immutable GitHub owner and repository IDs, the `main` ref, the `push` event,
@@ -187,10 +195,10 @@ To configure deployment:
    runs the checks and requests approval before deploying. Leave the variable
    unset or set it to `false` to disable deployment.
 
-The workflow compares the configured owner UID with the repository's rules;
-it cannot verify which rules are deployed. Deploy rule changes separately and
-deliberately. Do not approve a Hosting deployment until the deployed rules and
-owner configuration are aligned.
+The workflow compares the configured owner UID with the repository's rules
+before deploying them. A deployment replaces any rules edited in the Firebase
+Console, and approving or re-running an older run restores its older rules, so
+review rule changes before merging and approve only the latest run.
 
 Firebase Analytics collects website usage data and sends it to Google. Check
 the privacy and consent requirements that apply to your visitors before
@@ -319,8 +327,9 @@ database; the current job uses the same project for Vertex AI and Firestore.
 
 The job needs no machine running after deployment. It does not automatically
 deploy itself or configure scheduling or alerts. The website has no event
-review or editing controls. Deploy `firestore.rules` before the site, or the
-owner sees a permission error instead of events.
+review or editing controls. Deploy `firestore.rules` before the site (the
+GitHub Actions deployment does this), or the owner sees a permission error
+instead of events.
 
 ## Official setup references
 
