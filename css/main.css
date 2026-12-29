@@ -169,14 +169,42 @@ input:focus-visible {
   color: #915348;
 }
 
-.link-manager {
+.link-manager,
+.events {
   width: min(380px, 100%);
   margin-top: 40px;
   border-top: 1px solid #dedcd4;
   padding-top: 22px;
 }
 
-.link-manager h2 {
+.events-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-item {
+  border-bottom: 1px solid #dedcd4;
+  padding: 12px 2px;
+  overflow-wrap: anywhere;
+}
+
+.event-item h3 {
+  margin: 0;
+  color: #283b34;
+  font-size: 0.9rem;
+  font-weight: 620;
+}
+
+.event-details {
+  margin: 5px 0;
+  color: #646d66;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.link-manager h2,
+.events h2 {
   margin: 0 0 17px;
   color: #283b34;
   font-size: 1rem;

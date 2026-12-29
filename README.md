@@ -5,8 +5,9 @@ stored in Cloud Firestore. The signed-in site owner can add, edit, and delete
 those links. No sample links are included.
 
 Google sign-in uses Firebase Authentication. Firestore rules allow anyone to
-read link entries, but only the configured owner UID can change them. All
-other Firestore paths are denied.
+read link entries, but only the configured owner UID can change them. The
+owner also sees upcoming events collected from newsletters (read-only; no one
+else can read them). All other Firestore paths are denied.
 
 ## Run locally
 
@@ -210,10 +211,10 @@ The Cloud Run job in `tools/cloud-events.js` reads all Gmail messages from
 `ffwpu-europe@europeanoffice.ccsend.com` (including archived, spam, and trash)
 without changing them, and sends their text and HTML-derived text and links to
 the configured Vertex AI Gemini model. It stores candidates in `eventDrafts`
-with `status: "needs_review"`; it does not publish events or change the website.
-`gmailEventImports` records completed messages. Both collections are denied to
-browser clients by the existing rules; inspect drafts with an authorized
-Firestore console account. Automated tests use mocks and the demo Firestore
+with `status: "needs_review"`; it does not publish events. The website lists
+upcoming and undated drafts to the signed-in owner only. All other browser
+access to `eventDrafts`, and all access to `gmailEventImports` (the record of
+completed messages), is denied. Automated tests use mocks and the demo Firestore
 emulator; they never connect to Gmail or a live project.
 
 The job sends the **full text of each newsletter**, including any personal
@@ -231,8 +232,9 @@ Each draft stores a title, optional dates (`YYYY-MM-DD`), location, description,
 registration URL, source checkpoint ID, review status, and server timestamp.
 The source checkpoint stores the Gmail message ID. Repeated runs skip completed
 messages. Draft creation is atomic and matching normalized titles, start dates
-and locations are deduplicated; differing descriptions of the same event can
-still produce duplicates, and distinct events with identical keys can collide.
+and locations are deduplicated (title and location for undated events);
+differently worded titles or locations can still produce duplicates, and
+distinct events with identical keys, such as yearly undated ones, can collide.
 Reviewers should check both. Failed messages have no checkpoint and are retried;
 drafts created before failure are retained. The job does not overwrite drafts.
 To retry a completed message after reviewing the implications, remove its
@@ -316,9 +318,9 @@ database; the current job uses the same project for Vertex AI and Firestore.
    atomic document creation prevents overwriting existing drafts and checkpoints.
 
 The job needs no machine running after deployment. It does not automatically
-deploy itself, configure scheduling or alerts, or expose an event-review UI.
-Public or signed-in website access is not available under this repository's
-current Firestore and homepage requirements.
+deploy itself or configure scheduling or alerts. The website has no event
+review or editing controls. Deploy `firestore.rules` before the site, or the
+owner sees a permission error instead of events.
 
 ## Official setup references
 

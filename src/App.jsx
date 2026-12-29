@@ -18,6 +18,7 @@ import {
 } from "firebase/firestore";
 import { auth, db, initializeFirebaseAnalytics, ownerUid } from "./firebase.js";
 import { getFirebaseAuthErrorMessage } from "./authMessages.js";
+import { formatEventDates, upcomingEvents } from "./events.js";
 import {
   LINK_TITLE_LIMIT,
   LINK_URL_LIMIT,
@@ -34,6 +35,8 @@ export default function App() {
   const [authError, setAuthError] = useState("");
   const [links, setLinks] = useState([]);
   const [linksError, setLinksError] = useState("");
+  const [events, setEvents] = useState(null);
+  const [eventsError, setEventsError] = useState("");
   const [form, setForm] = useState(EMPTY_LINK);
   const [editingLinkId, setEditingLinkId] = useState(null);
   const [formError, setFormError] = useState("");
@@ -94,6 +97,31 @@ export default function App() {
       },
     );
   }, []);
+
+  useEffect(() => {
+    setEvents(null);
+    setEventsError("");
+
+    if (!db || !isOwner) {
+      return undefined;
+    }
+
+    return onSnapshot(
+      collection(db, "eventDrafts"),
+      (snapshot) => {
+        setEvents(
+          snapshot.docs.map((eventDocument) => ({
+            id: eventDocument.id,
+            ...eventDocument.data(),
+          })),
+        );
+        setEventsError("");
+      },
+      (error) => {
+        setEventsError(getFirestoreErrorMessage(error));
+      },
+    );
+  }, [isOwner]);
 
   useEffect(() => {
     setForm(EMPTY_LINK);
@@ -292,6 +320,21 @@ export default function App() {
       )}
 
       {isOwner && (
+        <section className="events">
+          <h2>Upcoming events (unreviewed)</h2>
+          {eventsError ? (
+            <p className="data-error" role="alert">
+              {eventsError}
+            </p>
+          ) : events === null ? (
+            <p className="event-details" role="status">Loading events...</p>
+          ) : (
+            <EventList events={upcomingEvents(events)} />
+          )}
+        </section>
+      )}
+
+      {isOwner && (
         <section className="link-manager" id="link-manager">
           <h2>Manage links</h2>
           <form className="link-form" onSubmit={handleSubmit}>
@@ -357,6 +400,36 @@ export default function App() {
   );
 }
 
+function EventList({ events }) {
+  if (events.length === 0) {
+    return <p className="event-details">No upcoming events.</p>;
+  }
+
+  return (
+    <ul className="events-list">
+      {events.map((event) => (
+        <li className="event-item" key={event.id}>
+          <h3>{event.title}</h3>
+          <p className="event-details">
+            {[formatEventDates(event), event.location].filter(Boolean).join(" · ")}
+          </p>
+          {event.description && <p className="event-details">{event.description}</p>}
+          {/^https?:\/\//i.test(event.registrationUrl ?? "") && (
+            <a
+              className="website-link"
+              href={event.registrationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Registration
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function getFirestoreErrorMessage(error) {
   const code = typeof error?.code === "string" ? error.code : "";
 
@@ -372,5 +445,5 @@ function getFirestoreErrorMessage(error) {
     return error.message;
   }
 
-  return "Could not load or save links. Please try again.";
+  return "Could not load or save data. Please try again.";
 }

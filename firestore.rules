@@ -36,6 +36,10 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
 
+    match /eventDrafts/{draftId} {
+      allow read: if isOwner();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
