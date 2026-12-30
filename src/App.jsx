@@ -253,149 +253,164 @@ export default function App() {
 
   return (
     <main className="landing-page">
-      <h1 className="site-name">rogerb.de</h1>
-      <button
-        className="auth-button"
-        type="button"
-        onClick={handleAuthAction}
-        disabled={isAuthLoading || isBusy}
-      >
-        {user ? "Sign out" : "Sign in with Google"}
-      </button>
+      <header className="site-header">
+        <h1 className="site-name">rogerb.de</h1>
+        <div className="header-actions">
+          <button
+            className="auth-button"
+            type="button"
+            onClick={handleAuthAction}
+            disabled={isAuthLoading || isBusy}
+          >
+            {user ? "Sign out" : "Sign in with Google"}
+          </button>
+          {authError && (
+            <p className="auth-error" role="alert">
+              {authError}
+            </p>
+          )}
+        </div>
+      </header>
 
-      {authError && (
-        <p className="auth-error" role="alert">
-          {authError}
-        </p>
-      )}
       {linksError && (
         <p className="data-error" role="alert">
           {linksError}
         </p>
       )}
 
-      {links.length > 0 && (
-        <ul className="links-list" aria-label="Website links">
-          {links.map((link) => (
-            <li className="link-item" key={link.id}>
-              <a className="website-link" href={link.url} target="_blank" rel="noopener noreferrer">
-                {link.title}
-              </a>
-              {isOwner && (
-                <div className="link-actions">
-                  <button
-                    className="text-button"
-                    type="button"
-                    onClick={() => startEditing(link)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="text-button delete-button"
-                    type="button"
-                    onClick={() => handleDelete(link)}
-                    disabled={deletingLinkId === link.id}
-                  >
-                    {deletingLinkId === link.id ? "Deleting..." : "Delete"}
-                  </button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {user && !ownerUid && (
-        <p className="owner-setup" role="status">
-          To manage links, set <code>VITE_SITE_OWNER_UID</code> and replace the
-          owner UID placeholder in <code>firestore.rules</code> with your
-          Firebase Authentication UID.
-        </p>
-      )}
-
-      {user && ownerUid && !isOwner && (
-        <p className="owner-setup" role="status">
-          This Google account can view links but is not configured to manage them.
-        </p>
-      )}
-
-      {isOwner && (
-        <section className="events">
-          <h2>Upcoming events (unreviewed)</h2>
-          {eventsError ? (
-            <p className="data-error" role="alert">
-              {eventsError}
+      {user && !isOwner && (
+        <div className="page-notices">
+          {user && !ownerUid && (
+            <p className="owner-setup" role="status">
+              To manage links, set <code>VITE_SITE_OWNER_UID</code> and replace
+              the owner UID placeholder in <code>firestore.rules</code> with
+              your Firebase Authentication UID.
             </p>
-          ) : events === null ? (
-            <p className="event-details" role="status">Loading events...</p>
-          ) : (
-            <EventList events={upcomingEvents(events)} />
           )}
-        </section>
+          {user && ownerUid && !isOwner && (
+            <p className="owner-setup" role="status">
+              This Google account can view links but is not configured to
+              manage them.
+            </p>
+          )}
+        </div>
       )}
 
-      {isOwner && (
-        <section className="link-manager" id="link-manager">
-          <h2>Manage links</h2>
-          <form className="link-form" onSubmit={handleSubmit}>
-            <label htmlFor="link-title">Name</label>
-            <input
-              autoComplete="off"
-              id="link-title"
-              maxLength={LINK_TITLE_LIMIT}
-              name="title"
-              onChange={handleFormChange}
-              placeholder="Link name"
-              required
-              value={form.title}
-            />
+      <div className={`content-grid${isOwner ? " content-grid--owner" : ""}`}>
+        <div className="primary-column">
+          {links.length > 0 && (
+            <section className="links-section" aria-labelledby="links-heading">
+              <h2 className="section-heading" id="links-heading">Links</h2>
+              <ul className="links-list">
+                {links.map((link) => (
+                  <li className="link-item" key={link.id}>
+                    <a className="website-link" href={link.url} target="_blank" rel="noopener noreferrer">
+                      {link.title}
+                    </a>
+                    {isOwner && (
+                      <div className="link-actions">
+                        <button
+                          className="text-button"
+                          type="button"
+                          onClick={() => startEditing(link)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="text-button delete-button"
+                          type="button"
+                          onClick={() => handleDelete(link)}
+                          disabled={deletingLinkId === link.id}
+                        >
+                          {deletingLinkId === link.id ? "Deleting..." : "Delete"}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-            <label htmlFor="link-url">Website URL</label>
-            <input
-              autoComplete="url"
-              id="link-url"
-              maxLength={LINK_URL_LIMIT}
-              name="url"
-              onChange={handleFormChange}
-              placeholder="https://example.com"
-              required
-              type="url"
-              value={form.url}
-            />
+          {isOwner && (
+            <section className="link-manager" id="link-manager">
+              <h2>Manage links</h2>
+              <form className="link-form" onSubmit={handleSubmit}>
+                <label htmlFor="link-title">Name</label>
+                <input
+                  autoComplete="off"
+                  id="link-title"
+                  maxLength={LINK_TITLE_LIMIT}
+                  name="title"
+                  onChange={handleFormChange}
+                  placeholder="Link name"
+                  required
+                  value={form.title}
+                />
 
-            {formError && (
-              <p className="auth-error" role="alert">
-                {formError}
+                <label htmlFor="link-url">Website URL</label>
+                <input
+                  autoComplete="url"
+                  id="link-url"
+                  maxLength={LINK_URL_LIMIT}
+                  name="url"
+                  onChange={handleFormChange}
+                  placeholder="https://example.com"
+                  required
+                  type="url"
+                  value={form.url}
+                />
+
+                {formError && (
+                  <p className="auth-error" role="alert">
+                    {formError}
+                  </p>
+                )}
+                {formStatus && (
+                  <p className="form-status" role="status">
+                    {formStatus}
+                  </p>
+                )}
+
+                <div className="form-actions">
+                  <button className="auth-button form-button" type="submit" disabled={isSaving}>
+                    {isSaving
+                      ? "Saving..."
+                      : editingLinkId
+                        ? "Update link"
+                        : "Add link"}
+                  </button>
+                  {editingLinkId && (
+                    <button
+                      className="text-button"
+                      type="button"
+                      onClick={cancelEditing}
+                      disabled={isSaving}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </form>
+            </section>
+          )}
+        </div>
+
+        {isOwner && (
+          <section className="events-panel">
+            <h2>Upcoming events (unreviewed)</h2>
+            {eventsError ? (
+              <p className="data-error" role="alert">
+                {eventsError}
               </p>
+            ) : events === null ? (
+              <p className="event-details" role="status">Loading events...</p>
+            ) : (
+              <EventList events={upcomingEvents(events)} />
             )}
-            {formStatus && (
-              <p className="form-status" role="status">
-                {formStatus}
-              </p>
-            )}
-
-            <div className="form-actions">
-              <button className="auth-button form-button" type="submit" disabled={isSaving}>
-                {isSaving
-                  ? "Saving..."
-                  : editingLinkId
-                    ? "Update link"
-                    : "Add link"}
-              </button>
-              {editingLinkId && (
-                <button
-                  className="text-button"
-                  type="button"
-                  onClick={cancelEditing}
-                  disabled={isSaving}
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-        </section>
-      )}
+          </section>
+        )}
+      </div>
     </main>
   );
 }
