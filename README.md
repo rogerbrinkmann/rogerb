@@ -243,15 +243,22 @@ completed messages), is denied. Automated tests use mocks and the demo Firestore
 emulator; they never connect to Gmail or a live project.
 
 The job sends the **full text of each newsletter**, including any personal
-information or tracking links in it, to Vertex AI. It does not store raw email
-bodies in Firestore or intentionally log them. Choose a suitable Google Cloud
-region, review Vertex AI data handling and Gmail restricted-scope policies before
-running, and ensure the Gmail account owner has authorized this use. The model
-can miss events or invent details; every draft requires review. Images are not
-sent to the model or analyzed. A processed message containing images is marked
-`imageContentNotAnalyzed: true`; every checkpoint is marked `needs_review` even
-when no candidates were found. Emails with no readable text or text over 500 KB
-fail rather than being silently truncated.
+information or tracking links in it, to Vertex AI. When an event date is
+missing, the model can select an event-specific HTTP(S) link from the newsletter
+and use URL Context to inspect up to five unique pages per email. Only links
+present in the email with HTTP(S) and non-local hostnames are eligible; IP
+literal hosts, embedded credentials, non-default ports, and local/test names
+are rejected, and nested links are not followed. The page text is also sent to
+Vertex AI, treated as untrusted input, and used only to fill missing dates. It
+does not store raw email bodies or page text in Firestore or intentionally log
+them. Choose a suitable Google Cloud region, review Vertex AI data handling and
+Gmail restricted-scope policies before running, and ensure the Gmail account
+owner has authorized this use. The model can miss events or invent details;
+every draft requires review. Images are not sent to the model or analyzed. A
+processed message containing images is marked `imageContentNotAnalyzed: true`;
+every checkpoint is marked `needs_review` even when no candidates were found.
+Emails with no readable text or text over 500 KB fail rather than being silently
+truncated.
 
 Each draft stores a title, optional dates (`YYYY-MM-DD`), location, description,
 registration URL, source checkpoint ID, review status, and server timestamp.

@@ -86,7 +86,7 @@ export async function messageText(gmail, message) {
   };
 }
 
-function validDate(value) {
+export function isValidEventDate(value) {
   if (value === null) return true;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
@@ -103,7 +103,7 @@ export function validateEvents(events) {
     }
     const { title, startDate, endDate, location, description, registrationUrl } = event;
     if (typeof title !== "string" || !title.trim() || title.length > 200 ||
-        !validDate(startDate) || !validDate(endDate) ||
+        !isValidEventDate(startDate) || !isValidEventDate(endDate) ||
         (startDate && endDate && startDate > endDate) ||
         ![location, description, registrationUrl].every((v) => v === null || typeof v === "string") ||
         (location?.length ?? 0) > 500 || (description?.length ?? 0) > 4000 ||
