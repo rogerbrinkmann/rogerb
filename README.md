@@ -139,12 +139,12 @@ job container build on pull
 requests and pushes to `main`. For a push to `main`, it checks the required
 production configuration and saves the built site as an artifact. Deployment
 is disabled until the repository variable `ENABLE_PRODUCTION_DEPLOY` is set to
-`true`. When enabled, after the `production` environment approves the job, the
-workflow deploys `firestore.rules` from the same commit and then that artifact
-to Hosting. It then builds the event collector from that commit, pushes it to
-Artifact Registry tagged with the commit SHA, and updates the image of the
-existing `event-collector` Cloud Run job. It does not run the job, change its
-settings or deploy indexes.
+`true`. When enabled, a push to `main` automatically deploys after all checks
+pass; pull requests do not deploy. The workflow deploys `firestore.rules` from
+the same commit and then that artifact to Hosting. It then builds the event
+collector from that commit, pushes it to Artifact Registry tagged with the
+commit SHA, and updates the image of the existing `event-collector` Cloud Run
+job. It does not run the job, change its settings or deploy indexes.
 
 To configure deployment:
 
@@ -206,11 +206,11 @@ To configure deployment:
    full resource name) and `GCP_DEPLOY_SERVICE_ACCOUNT` (the service account
    email). Ensure the service account belongs to the project identified by
    `VITE_FIREBASE_PROJECT_ID`.
-5. After verifying the reviewer protection, federation restrictions, and
-   variables, make sure no workflow runs are in progress and set the repository
-   variable `ENABLE_PRODUCTION_DEPLOY` to `true`. A subsequent push to `main`
-   runs the checks and requests approval before deploying. Leave the variable
-   unset or set it to `false` to disable deployment.
+5. After verifying the federation restrictions and variables, make sure no
+   workflow runs are in progress and set the repository variable
+   `ENABLE_PRODUCTION_DEPLOY` to `true`. A subsequent push to `main` deploys
+   automatically after the checks pass. Leave the variable unset or set it to
+   `false` to disable deployment.
 
 The workflow compares the configured owner UID with the repository's rules
 before deploying them. A deployment replaces any rules edited in the Firebase
