@@ -30,8 +30,13 @@ function fixture() {
       if (!collections.has(name)) collections.set(name, new Map());
       const documents = collections.get(name);
       return {
+        where(field, operator, value) {
+          return { collectionName: name, field, operator, value };
+        },
         doc(id) {
           return {
+            id,
+            collectionName: name,
             get: async () => ({ exists: documents.has(id) }),
             create: async (data) => {
               if (documents.has(id)) throw Object.assign(new Error("exists"), { code: 6 });
@@ -42,6 +47,31 @@ function fixture() {
       };
     },
   };
+  firestore.runTransaction = async (operation) => operation({
+    get: async (query) => {
+      if (query.operator !== "==") throw new Error("Unsupported test query.");
+      const documents = collections.get(query.collectionName);
+      return {
+        docs: [...documents.entries()]
+          .filter(([, data]) => data[query.field] === query.value)
+          .map(([id, data]) => ({
+            id,
+            ref: { id, collectionName: query.collectionName },
+            data: () => data,
+          })),
+      };
+    },
+    create: (reference, data) => {
+      const documents = collections.get(reference.collectionName);
+      if (documents.has(reference.id)) throw Object.assign(new Error("exists"), { code: 6 });
+      documents.set(reference.id, data);
+    },
+    update: (reference, data) => {
+      const documents = collections.get(reference.collectionName);
+      if (!documents.has(reference.id)) throw Object.assign(new Error("missing"), { code: 5 });
+      documents.set(reference.id, { ...documents.get(reference.id), ...data });
+    },
+  });
   const gmail = {
     users: {
       getProfile: async () => ({ data: { emailAddress: "owner@example.com" } }),
@@ -92,6 +122,62 @@ test("deduplicates undated events across newsletters by title and location", asy
   const counts = await collectEvents({ ...setup, extract: async () => [undated] });
   assert.equal(counts.drafts, 1);
   assert.equal(counts.duplicates, 1);
+});
+
+test("deduplicates similar titles at the same dates and compatible locations", async () => {
+  const setup = fixture();
+  const variants = [
+    { ...event, title: "Ski and Snowboard Retreat", location: "Gaflenz", registrationUrl: "https://example.com/ski" },
+    { ...event, title: "Ski Retreat in Gaflenz", location: "Gaflenz, Austria", registrationUrl: "https://example.com/retreat" },
+  ];
+  let extraction = 0;
+  const counts = await collectEvents({
+    ...setup,
+    extract: async () => [variants[extraction++]],
+  });
+
+  assert.equal(counts.drafts, 1);
+  assert.equal(counts.duplicates, 1);
+  assert.equal(setup.collections.get("eventDrafts").size, 1);
+});
+
+test("matches undated title variants by registration URL and fills missing dates", async () => {
+  const setup = fixture();
+  const registrationUrl = "https://forms.gle/empower";
+  const variants = [
+    { ...event, title: "EMPOWER", startDate: null, endDate: null, location: "Europe", registrationUrl },
+    { ...event, title: "EMPOWER Program", location: "Europe", registrationUrl },
+  ];
+  let extraction = 0;
+  const counts = await collectEvents({
+    ...setup,
+    extract: async () => [variants[extraction++]],
+  });
+
+  const draft = [...setup.collections.get("eventDrafts").values()][0];
+  assert.equal(counts.drafts, 1);
+  assert.equal(counts.duplicates, 1);
+  assert.equal(draft.title, "EMPOWER");
+  assert.equal(draft.startDate, event.startDate);
+  assert.equal(draft.endDate, event.endDate);
+});
+
+test("keeps yearly events with conflicting dates separate", async () => {
+  const setup = fixture();
+  const registrationUrl = "https://example.com/annual-retreat";
+  const variants = [
+    { ...event, registrationUrl },
+    { ...event, startDate: "2028-01-29", endDate: "2028-02-02", registrationUrl },
+  ];
+  let extraction = 0;
+  const counts = await collectEvents({
+    ...setup,
+    extract: async () => [variants[extraction++]],
+  });
+
+  assert.equal(counts.drafts, 2);
+  assert.equal(counts.duplicates, 0);
+  assert.equal(setup.collections.get("eventDrafts").size, 2);
 });
 
 test("failed extraction leaves no checkpoint and retries safely", async () => {

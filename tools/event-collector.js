@@ -6,6 +6,9 @@ const MAX_BODY_BYTES = 500_000;
 const MAX_EVENTS = 100;
 const DRAFTS = "eventDrafts";
 const PROCESSED = "gmailEventImports";
+const TITLE_STOP_WORDS = new Set([
+  "a", "an", "and", "at", "for", "in", "of", "on", "the", "to", "program", "programme",
+]);
 
 // Messages are logged, so they must never contain email content or credentials.
 export class CollectorError extends Error {}
@@ -121,6 +124,128 @@ export function validateEvents(events) {
   });
 }
 
+function words(value) {
+  if (typeof value !== "string") return [];
+  return value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function eventTitleSimilarity(left, right) {
+  const leftLocation = new Set(words(left.location));
+  const rightLocation = new Set(words(right.location));
+  const leftTitle = new Set(words(left.title).filter(
+    (word) => !TITLE_STOP_WORDS.has(word) && !leftLocation.has(word),
+  ));
+  const rightTitle = new Set(words(right.title).filter(
+    (word) => !TITLE_STOP_WORDS.has(word) && !rightLocation.has(word),
+  ));
+  if (leftTitle.size === 0 || rightTitle.size === 0) return 0;
+
+  let shared = 0;
+  for (const word of leftTitle) {
+    if (rightTitle.has(word)) shared += 1;
+  }
+  return (2 * shared) / (leftTitle.size + rightTitle.size);
+}
+
+function locationParts(value) {
+  if (typeof value !== "string" || !value.trim()) return [];
+  return value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .split(/[;,]/)
+    .map((part) => words(part).join(" "))
+    .filter(Boolean);
+}
+
+function locationsCompatible(left, right) {
+  const leftParts = locationParts(left);
+  const rightParts = locationParts(right);
+  if (leftParts.length === 0 || rightParts.length === 0) return false;
+  const isPrefix = (shorter, longer) =>
+    shorter.length <= longer.length && shorter.every((part, index) => part === longer[index]);
+  return isPrefix(leftParts, rightParts) || isPrefix(rightParts, leftParts);
+}
+
+function normalizedRegistrationUrl(value) {
+  if (typeof value !== "string") return null;
+  let url;
+  try { url = new URL(value); } catch { return null; }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+  url.hash = "";
+  return url.href;
+}
+
+function datesConflict(left, right) {
+  return ["startDate", "endDate"].some(
+    (field) => left[field] && right[field] && left[field] !== right[field],
+  );
+}
+
+function hasMatchingDate(left, right) {
+  return ["startDate", "endDate"].some(
+    (field) => left[field] && left[field] === right[field],
+  );
+}
+
+function isConservativeDuplicate(left, right) {
+  if (datesConflict(left, right) ||
+      eventTitleSimilarity(left, right) < 0.75 ||
+      !locationsCompatible(left.location, right.location)) {
+    return false;
+  }
+
+  const leftUrl = normalizedRegistrationUrl(left.registrationUrl);
+  const rightUrl = normalizedRegistrationUrl(right.registrationUrl);
+  return Boolean(leftUrl && leftUrl === rightUrl) || hasMatchingDate(left, right);
+}
+
+function eventDraftQueries(collection, event) {
+  const queries = [];
+  for (const field of ["startDate", "endDate"]) {
+    if (event[field]) queries.push(collection.where(field, "==", event[field]));
+  }
+
+  const registrationUrls = new Set([
+    event.registrationUrl,
+    normalizedRegistrationUrl(event.registrationUrl),
+  ]);
+  for (const url of registrationUrls) {
+    if (typeof url === "string" && Buffer.byteLength(url, "utf8") <= 1500) {
+      queries.push(collection.where("registrationUrl", "==", url));
+    }
+  }
+  return queries;
+}
+
+async function createDraftIfUnique(firestore, reference, event, data) {
+  return firestore.runTransaction(async (transaction) => {
+    const candidates = new Map();
+    const collection = firestore.collection(DRAFTS);
+    for (const query of eventDraftQueries(collection, event)) {
+      const snapshot = await transaction.get(query);
+      for (const document of snapshot.docs) candidates.set(document.id, document);
+    }
+
+    for (const document of candidates.values()) {
+      const existing = document.data();
+      if (!isConservativeDuplicate(existing, event)) continue;
+
+      const dateUpdates = {};
+      if (existing.startDate == null && event.startDate !== null) {
+        dateUpdates.startDate = event.startDate;
+      }
+      if (existing.endDate == null && event.endDate !== null) {
+        dateUpdates.endDate = event.endDate;
+      }
+      if (Object.keys(dateUpdates).length > 0) {
+        transaction.update(document.ref, dateUpdates);
+      }
+      return false;
+    }
+
+    transaction.create(reference, data);
+    return true;
+  });
+}
+
 export async function collectEvents({ gmail, firestore, extract, importedAt }) {
   const profile = (await gmail.users.getProfile({ userId: "me" })).data;
   if (typeof profile.emailAddress !== "string" || !profile.emailAddress) {
@@ -161,12 +286,17 @@ export async function collectEvents({ gmail, firestore, extract, importedAt }) {
         const key = event.startDate
           ? [normalizedTitle, event.startDate, location]
           : [normalizedTitle, location];
-        const reference = firestore.collection(DRAFTS).doc(hash(key));
+        const collection = firestore.collection(DRAFTS);
+        const reference = collection.doc(hash(key));
         try {
-          await reference.create({
+          const created = await createDraftIfUnique(firestore, reference, event, {
             ...event, sourceId, status: "needs_review", createdAt: importedAt(),
           });
-          counts.drafts += 1;
+          if (created) {
+            counts.drafts += 1;
+          } else {
+            counts.duplicates += 1;
+          }
         } catch (error) {
           if (error.code !== 6) throw error;
           counts.duplicates += 1;

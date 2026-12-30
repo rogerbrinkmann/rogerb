@@ -263,15 +263,18 @@ truncated.
 Each draft stores a title, optional dates (`YYYY-MM-DD`), location, description,
 registration URL, source checkpoint ID, review status, and server timestamp.
 The source checkpoint stores the Gmail message ID. Repeated runs skip completed
-messages. Draft creation is atomic and matching normalized titles, start dates
-and locations are deduplicated (title and location for undated events);
-differently worded titles or locations can still produce duplicates, and
-distinct events with identical keys, such as yearly undated ones, can collide.
-Reviewers should check both. Failed messages have no checkpoint and are retried;
-drafts created before failure are retained. The job does not overwrite drafts.
-To retry a completed message after reviewing the implications, remove its
-checkpoint using an authorized server tool or Firebase Console; existing drafts
-are not overwritten.
+messages. Draft creation and conservative duplicate matching are transactional.
+The collector merges only highly similar titles with compatible locations and
+non-conflicting dates, plus either a shared registration URL or a matching
+start/end date. If such a match has a missing date, the collector can fill that
+date without replacing a known one. Similar but distinct events can still be
+separate, and yearly events with conflicting dates remain separate; review
+drafts for both missed and false matches. Failed messages have no checkpoint and
+are retried; drafts created before failure are retained. The job does not
+replace existing titles, descriptions, locations, registration URLs, or review
+status. To retry a completed message after reviewing the implications, remove
+its checkpoint using an authorized server tool or Firebase Console; existing
+drafts are not replaced.
 
 ### Gmail authorization
 
